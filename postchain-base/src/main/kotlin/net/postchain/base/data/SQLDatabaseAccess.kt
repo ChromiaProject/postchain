@@ -159,6 +159,7 @@ abstract class SQLDatabaseAccess : DatabaseAccess {
     internal val mapListHandler = MapListHandler()
 
     companion object : KLogging() {
+        private val HEX_PATTERN = Regex("^[0-9a-fA-F]+$")
         const val TABLE_META_KEY_VERSION = "version"
         const val TABLE_META_KEY_LAST_CHAIN_IID = "chain_iid"
 
@@ -1368,23 +1369,31 @@ abstract class SQLDatabaseAccess : DatabaseAccess {
     }
 
     override fun findPeerInfo(ctx: AppContext, host: String?, port: Int?, pubKeyPattern: String?): Array<PeerInfo> {
-        // Collecting where's conditions
+        // Collecting parameterized WHERE conditions
         val conditions = mutableListOf<String>()
+        val params = mutableListOf<Any>()
+
         if (host != null) {
-            conditions.add("$TABLE_PEERINFOS_FIELD_HOST = '$host'")
+            conditions.add("$TABLE_PEERINFOS_FIELD_HOST = ?")
+            params.add(host)
         }
 
         if (port != null) {
-            conditions.add("$TABLE_PEERINFOS_FIELD_PORT = '$port'")
+            conditions.add("$TABLE_PEERINFOS_FIELD_PORT = ?")
+            params.add(port)
         }
 
         if (pubKeyPattern != null) {
             if (pubKeyPattern.length % 2 != 0) throw UserMistake("Pubkey pattern is of odd length and not a valid hex string")
+            if (pubKeyPattern.isNotEmpty() && !HEX_PATTERN.matches(pubKeyPattern)) {
+                throw UserMistake("Pubkey pattern is not a valid hex string")
+            }
 
-            conditions.add("position('\\x$pubKeyPattern'::bytea in $TABLE_PEERINFOS_FIELD_PUBKEY) > 0")
+            conditions.add("position(? in $TABLE_PEERINFOS_FIELD_PUBKEY) > 0")
+            params.add(pubKeyPattern.hexStringToByteArray())
         }
 
-        // Building a query
+        // Building a parameterized query
         val query = if (conditions.isEmpty()) {
             "SELECT * FROM ${tablePeerinfos()}"
         } else {
@@ -1394,9 +1403,9 @@ abstract class SQLDatabaseAccess : DatabaseAccess {
             )
         }
 
-        // Running the query
+        // Running the query with bound parameters
         val rawPeerInfos: MutableList<MutableMap<String, Any>> = queryRunner.query(
-                ctx.conn, query, MapListHandler())
+                ctx.conn, query, MapListHandler(), *params.toTypedArray())
 
         return rawPeerInfos.map {
             mapPeerInfo(it)
@@ -1611,7 +1620,7 @@ abstract class SQLDatabaseAccess : DatabaseAccess {
      * @return The height of the next prunable snapshot, or `null` if no snapshot is eligible for pruning.
      */
     override fun getLowestSnapshotHeightToKeep(ctx: EContext, pageStoreName: String, blockHeight: Long, snapshotsToKeep: Int): Long? {
-        val snapshotsToKeepIncludingCurrentHeight = snapshotsToKeep + 1
+        val snapshotsToKeepIncludingCurrentHeight = [redacted] + 1
         val sql = """
             SELECT distinct(block_height) FROM ${tablePages(ctx, pageStoreName)}
             WHERE block_height <= ?

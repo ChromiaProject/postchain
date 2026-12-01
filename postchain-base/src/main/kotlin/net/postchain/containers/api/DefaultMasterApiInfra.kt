@@ -110,6 +110,7 @@ class DefaultMasterApiInfra(
                     subnodeHttpRedirect = subnodeHttpRedirect,
                     maxRequestBodySize = maxRequestBodySize,
                     maxDataSize = maxDataSize,
+                    allowUnmanagedConfigValidation = allowUnmanagedConfigValidation,
             )
         }
     }

@@ -22,6 +22,9 @@ abstract class CommandRunServerBase(name: String?, private val helpText: String)
 
     companion object : KLogging()
 
+    private val host by option("--host", envvar = "POSTCHAIN_SERVER_HOST", help = "Host address to bind the gRPC server to")
+            .default(PostchainServerConfig.DEFAULT_RPC_SERVER_HOST)
+
     private val port by option("-p", "--port", envvar = "POSTCHAIN_SERVER_PORT", help = "Port for the server")
             .int().default(PostchainServerConfig.DEFAULT_RPC_SERVER_PORT)
 
@@ -35,8 +38,8 @@ abstract class CommandRunServerBase(name: String?, private val helpText: String)
 
     fun runServer(nodeProvider: NodeProvider, initialChainIds: List<Long>? = null) {
         val serverConfig = tlsOptions?.let {
-            PostchainServerConfig(port, TlsConfig(it.certChainFile, it.privateKeyFile))
-        } ?: PostchainServerConfig(port)
+            PostchainServerConfig(port, TlsConfig(it.certChainFile, it.privateKeyFile), host)
+        } ?: PostchainServerConfig(port, host = host)
 
         services.add(DebugServiceGrpcImpl(DebugService(nodeProvider)))
 

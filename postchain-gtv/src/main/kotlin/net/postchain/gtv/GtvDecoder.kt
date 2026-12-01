@@ -12,6 +12,8 @@ import javax.net.ssl.SSLException
 
 object GtvDecoder {
 
+    const val MAX_GTV_DEPTH = 128
+
     fun decodeGtv(b: ByteArray): Gtv {
         val stream = ByteArrayInputStream(b)
         val decodeGtv = decodeGtv(stream)
@@ -33,9 +35,16 @@ object GtvDecoder {
         throw e
     } catch (e: IOException) {
         throw GtvException(e.message ?: "")
+    } catch (e: StackOverflowError) {
+        throw GtvException("GTV nesting depth exceeded maximum allowed limit ($MAX_GTV_DEPTH)")
     }
 
-    fun fromRawGtv(r: RawGtv): Gtv {
+    fun fromRawGtv(r: RawGtv): Gtv = fromRawGtv(r, 0)
+
+    private fun fromRawGtv(r: RawGtv, depth: Int): Gtv {
+        if (depth > MAX_GTV_DEPTH) {
+            throw GtvException("GTV nesting depth exceeded maximum allowed limit ($MAX_GTV_DEPTH)")
+        }
         if (r.null_ != null) {
             return GtvNull
         }
@@ -45,17 +54,17 @@ object GtvDecoder {
         if (r.bigInteger != null) {
             return GtvBigInteger(r.bigInteger.value)
         }
-        if (r.string != null ) {
+        if (r.string != null) {
             return GtvString(r.string.toString())
         }
         if (r.byteArray != null) {
             return GtvByteArray(r.byteArray.value)
         }
         if (r.array != null) {
-            return GtvArray((r.array.seqOf.map { fromRawGtv(it) }).toTypedArray())
+            return GtvArray((r.array.seqOf.map { fromRawGtv(it, depth + 1) }).toTypedArray())
         }
         if (r.dict != null) {
-            return GtvDictionary.build(r.dict.seqOf.associate { it.name.toString() to fromRawGtv(it.value) })
+            return GtvDictionary.build(r.dict.seqOf.associate { it.name.toString() to fromRawGtv(it.value, depth + 1) })
         }
         throw GtvException("Unknown type identifier")
     }

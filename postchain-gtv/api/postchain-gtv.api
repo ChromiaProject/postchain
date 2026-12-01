@@ -110,6 +110,7 @@ public abstract class net/postchain/gtv/GtvCollection : net/postchain/gtv/Abstra
 
 public final class net/postchain/gtv/GtvDecoder {
 	public static final field INSTANCE Lnet/postchain/gtv/GtvDecoder;
+	public static final field MAX_GTV_DEPTH I
 	public final fun decodeGtv (Ljava/io/InputStream;)Lnet/postchain/gtv/Gtv;
 	public final fun decodeGtv ([B)Lnet/postchain/gtv/Gtv;
 	public final fun fromRawGtv (Lnet/postchain/gtv/gtvmessages/RawGtv;)Lnet/postchain/gtv/Gtv;

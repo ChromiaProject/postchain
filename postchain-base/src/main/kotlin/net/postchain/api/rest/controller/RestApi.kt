@@ -172,6 +172,8 @@ const val BLOCKCHAIN_RID = "blockchainRid"
 const val UNAUTHORIZED_INVALID_SIGNATURE = "Invalid signature"
 const val UNAUTHORIZED_REQUIRE_SIGNATURE_IN_MANAGED_MODE = "Configuration must be signed"
 const val FORBIDDEN_CONFIG_NOT_SIGNED_BY_PROVIDER = "Configuration must be signed by blockchain provider"
+const val FORBIDDEN_UNMANAGED_CONFIG_VALIDATION_DISABLED = "Configuration validation endpoint is disabled in unmanaged mode"
+const val FORBIDDEN_DISALLOWED_CONFIG_CLASS = "Configuration references disallowed class outside allowed packages"
 
 const val DATA_TRUNCATED_HEADER = "X-Data-Truncated"
 const val TRANSACTION_TIMESTAMP = "X-Transaction-Timestamp"
@@ -206,6 +208,7 @@ class RestApi(
         private val subnodeHttpRedirect: Boolean = false,
         val maxRequestBodySize: Int = RestApiConfig.DEFAULT_MAX_REQUEST_BODY_SIZE,
         val maxDataSize: Int = RestApiConfig.DEFAULT_MAX_DATA_SIZE,
+        private val allowUnmanagedConfigValidation: Boolean = true,
 ) : Modellable, Closeable {
 
     companion object : KLogging() {
@@ -836,8 +839,10 @@ class RestApi(
         val configuration = configurationInBody(request)
         val signatures = signatureHeader(request)
 
-        // Require signed configuration if in managed mode
+        // Require signed configuration if in managed mode; guard unmanaged mode by default
+        var isManagedMode = false
         withManagedDataSource(model) { managedDataSource, cryptoSystem ->
+            isManagedMode = true
 
             if (signatures.isNullOrEmpty()) {
                 throw UnauthorizedException(UNAUTHORIZED_REQUIRE_SIGNATURE_IN_MANAGED_MODE)
@@ -861,6 +866,12 @@ class RestApi(
             }
         }
 
+        if (!isManagedMode && !allowUnmanagedConfigValidation) {
+            throw ForbiddenException(FORBIDDEN_UNMANAGED_CONFIG_VALIDATION_DISABLED)
+        }
+
+        validateConfigurationClassAllowlist(configuration)
+
         try {
             model.validateBlockchainConfiguration(configuration)
         } catch (e: UserMistake) {
@@ -878,6 +889,35 @@ class RestApi(
             action(model.blockchainConfiguration.dataSource, model.postchainContext.cryptoSystem)
         }
     }
+
+    private fun validateConfigurationClassAllowlist(configuration: Gtv) {
+        if (configuration.type != GtvType.DICT) return
+        val dict = configuration.asDict()
+        val configFactory = dict["configurationfactory"]
+        if (configFactory != null && configFactory.type == GtvType.STRING) {
+            val className = configFactory.asString()
+            if (!isAllowedConfigClass(className)) {
+                throw ForbiddenException("$FORBIDDEN_DISALLOWED_CONFIG_CLASS: $className")
+            }
+        }
+        val gtx = dict["gtx"]
+        if (gtx != null && gtx.type == GtvType.DICT) {
+            val modules = gtx.asDict()["modules"]
+            if (modules != null && modules.type == GtvType.ARRAY) {
+                for (mod in modules.asArray()) {
+                    if (mod.type == GtvType.STRING) {
+                        val className = mod.asString()
+                        if (!isAllowedConfigClass(className)) {
+                            throw ForbiddenException("$FORBIDDEN_DISALLOWED_CONFIG_CLASS: $className")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isAllowedConfigClass(className: String): Boolean =
+            className.startsWith("net.postchain.")
 
     private fun getErrors(request: Request): Response {
         val model = model(request)

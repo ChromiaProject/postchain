@@ -16,7 +16,8 @@ data class RestApiConfig(
         val subnodeHttpRedirect: Boolean = false,
         val maxRequestBodySize: Int,
         val maxDataSize: Int,
-        val containerRequestTimeoutMs: Long = DEFAULT_CONTAINER_REQUEST_TIMEOUT_MS
+        val containerRequestTimeoutMs: Long = DEFAULT_CONTAINER_REQUEST_TIMEOUT_MS,
+        val allowUnmanagedConfigValidation: Boolean = false
 ) : Config {
 
     init {
@@ -56,6 +57,7 @@ data class RestApiConfig(
                      config.getEnvOrInt("POSTCHAIN_API_MAX_REQUEST_BODY_SIZE", "api.max-request-body-size", DEFAULT_MAX_REQUEST_BODY_SIZE),
                      config.getEnvOrInt("POSTCHAIN_API_MAX_DATA_SIZE", "api.max-data-size", DEFAULT_MAX_DATA_SIZE),
                      config.getEnvOrLong("POSTCHAIN_API_CONTAINER_REQUEST_TIMEOUT_MS", "api.container-request-timeout-ms", DEFAULT_CONTAINER_REQUEST_TIMEOUT_MS),
+                     config.getEnvOrBoolean("POSTCHAIN_API_ALLOW_UNMANAGED_CONFIG_VALIDATION", "api.allow-unmanaged-config-validation", false),
              )
          }
      }

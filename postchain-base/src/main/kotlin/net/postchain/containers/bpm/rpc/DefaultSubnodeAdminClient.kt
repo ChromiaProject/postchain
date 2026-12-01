@@ -38,6 +38,7 @@ import net.postchain.server.grpc.PostchainServiceGrpc
 import net.postchain.server.grpc.StartSubnodeBlockchainRequest
 import net.postchain.server.grpc.StopBlockchainRequest
 import net.postchain.server.grpc.SubnodeServiceGrpc
+import java.net.InetAddress
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -47,14 +48,69 @@ import java.util.concurrent.atomic.AtomicInteger
 class DefaultSubnodeAdminClient(
         val containerName: ContainerName,
         private val containerNodeConfig: ContainerNodeConfig,
-        private val containerPortMapping: Map<Int, Int>,
+        private val containerPortMapping: [redacted], Int>,
         private val nodeDiagnosticContext: NodeDiagnosticContext
 ) : SubnodeAdminClient {
 
     companion object : KLogging() {
         private const val RETRY_INTERVAL = 1000
         private const val MAX_RETRIES = 5 * 60 * 1000 / RETRY_INTERVAL // 5 min
+        const val ENV_ALLOW_INSECURE_PUBLIC_SUBNODE_RPC = "POSTCHAIN_ALLOW_INSECURE_PUBLIC_SUBNODE_RPC"
         val clientCount = AtomicInteger()
+
+        /**
+         * Returns true if [host] is a loopback, link-local, or RFC 1918 / IPv6 ULA private address,
+         * or a single-label internal Docker/Kubernetes hostname (e.g. `localhost`, `host.docker.internal`, container name).
+         * Returns false for routable public IP addresses, wildcard `0.0.0.0`/`::`, or public multi-label domains.
+         */
+        internal fun isPrivateOrLoopbackHost(host: String): Boolean {
+            val normalized = host.trim().removePrefix("[").removeSuffix("]").lowercase()
+            if (normalized.isEmpty()) return false
+            if (normalized == "localhost" || normalized == "host.docker.internal" ||
+                    normalized.endsWith(".local") || normalized.endsWith(".internal")) {
+                return true
+            }
+            if (!normalized.contains('.') && !normalized.contains(':')) {
+                return true
+            }
+            return try {
+                val addr = InetAddress.getByName(normalized)
+                if (addr.isAnyLocalAddress) return false
+                addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress || isUniqueLocalIpv6(addr)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun isUniqueLocalIpv6(addr: InetAddress): Boolean {
+            val bytes = addr.address
+            return bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc
+        }
+
+        /**
+         * Guards plaintext (`InsecureChannelCredentials`) subnode admin gRPC connections,
+         * because [initializePostchainNode] transmits the node private key unencrypted.
+         * Throws [UserMistake] and logs a loud security error for non-private hosts unless
+         * explicitly overridden via [allowPublicPlaintext] / [ENV_ALLOW_INSECURE_PUBLIC_SUBNODE_RPC].
+         */
+        internal fun validateSubnodeHostForPlaintextGrpc(
+                host: String,
+                allowPublicPlaintext: Boolean = System.getenv(ENV_ALLOW_INSECURE_PUBLIC_SUBNODE_RPC)?.equals("true", ignoreCase = true) == true
+        ) {
+            if (!isPrivateOrLoopbackHost(host)) {
+                val msg = "SECURITY WARNING: Refusing plaintext (InsecureChannelCredentials) subnode admin gRPC connection " +
+                        "to non-private host '$host' because initializePostchainNode transmits node private keys unencrypted. " +
+                        "Use a loopback or RFC1918 private host, or set $ENV_ALLOW_INSECURE_PUBLIC_SUBNODE_RPC=true to override."
+                if (!allowPublicPlaintext) {
+                    logger.error { msg }
+                    throw UserMistake(msg)
+                }
+                logger.warn {
+                    "SECURITY WARNING: Connecting to non-private subnode host '$host' over plaintext gRPC " +
+                            "($ENV_ALLOW_INSECURE_PUBLIC_SUBNODE_RPC=true override active) — node private keys will be transmitted unencrypted!"
+                }
+            }
+        }
     }
 
     val defaultTimeoutMs = containerNodeConfig.adminClientTimeoutMs.toLong()
@@ -88,6 +144,7 @@ class DefaultSubnodeAdminClient(
     }
 
     fun connectBlocking() {
+        validateSubnodeHostForPlaintextGrpc(containerNodeConfig.subnodeHost)
         val target = "${containerNodeConfig.subnodeHost}:${containerPortMapping[containerNodeConfig.subnodeAdminRpcPort]}"
         repeat(MAX_RETRIES) {
             try {
