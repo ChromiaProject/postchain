@@ -66,7 +66,7 @@ data class ContainerNodeConfig(
         val zfsPoolName: String,
         val zfsPoolInitScript: String?,
         val bindPgdataVolume: Boolean,
-        val storageCleanupIntervalMs: Long,
+        val storageCleanupIntervalMs: [redacted],
 
         val dockerLogConf: DockerLogConfig?,
         val containerIID: Int,
@@ -83,7 +83,8 @@ data class ContainerNodeConfig(
         val adminClientTimeoutMs: Int,
         val adminClientImportBlocksTimeoutMs: Int,
         val masterSubQueryTimeoutMs: Long,
-        val imageVersionTag: String // hidden param, not for configuring manually
+        val imageVersionTag: String, // hidden param, not for configuring manually
+        val masterBindHost: String = DEFAULT_MASTER_BIND_HOST
 ) : Config {
     val subnodePorts = listOf(subnodeRestApiPort, subnodeDebugApiPort, subnodeAdminRpcPort)
 
@@ -96,6 +97,8 @@ data class ContainerNodeConfig(
         const val KEY_DOCKER_LOG_DRIVER = "docker-log-driver"
         const val KEY_DOCKER_LOG_OPTS = "docker-log-opts"
         const val KEY_MASTER_HOST = "master-host"
+        const val KEY_MASTER_BIND_HOST = "master-bind-host"
+        const val DEFAULT_MASTER_BIND_HOST = "127.0.0.1"
         const val KEY_MASTER_PORT = "master-port"
         const val KEY_NETWORK = "network"
         const val KEY_SUBNODE_HOST = "subnode-host"
@@ -201,7 +204,8 @@ data class ContainerNodeConfig(
                         getEnvOrIntProperty("POSTCHAIN_SUBNODE_ADMIN_CLIENT_TIMEOUT_MS", KEY_ADMIN_CLIENT_TIMEOUT_MS, 60_000),
                         getEnvOrIntProperty("POSTCHAIN_SUBNODE_ADMIN_CLIENT_IMPORT_BLOCK_TIMEOUT_MS", KEY_ADMIN_CLIENT_IMPORT_BLOCK_TIMEOUT_MS, 10 * 60 * 1000),
                         getEnvOrLongProperty("POSTCHAIN_MASTERSUB_QUERY_TIMEOUT_MS", KEY_MASTERSUB_QUERY_TIMEOUT_MS, 10_000),
-                        System.getenv(KEY_IMAGE_VERSION_TAG) ?: ""
+                        System.getenv(KEY_IMAGE_VERSION_TAG) ?: "",
+                        getEnvOrStringProperty("POSTCHAIN_MASTER_BIND_HOST", KEY_MASTER_BIND_HOST, DEFAULT_MASTER_BIND_HOST)
                 )
             }
         }

@@ -37,7 +37,7 @@ class DefaultMasterConnectionManager(
     private var isShutDown = false
 
     // Here we don't bother with factory
-    private val masterConnector = NettyMasterConnector(this, containerNodeConfig.masterPort)
+    private val masterConnector = NettyMasterConnector(this, containerNodeConfig.masterPort, containerNodeConfig.masterBindHost)
 
     private val chainsWithOneSubConnection = ChainsWithOneConnection<
             MsMessageHandler,

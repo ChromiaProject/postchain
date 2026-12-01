@@ -15,11 +15,13 @@ abstract class NettyPeerConnection<PacketType>(
 ) : ChannelInboundHandlerAdapter(), PeerConnection {
 
     companion object : KLogging() {
-        const val PING_SEND_INTERVAL = 30
+        const val PING_SEND_INTERVAL = [redacted]
         const val READ_TIMEOUT = 60
+        const val PRE_AUTH_READ_TIMEOUT = 15
+        const val IDLE_STATE_HANDLER_NAME = "idleStateHandler"
     }
 
-    private val pingBytes = ByteArray(1) { 1 }
+    private val pingBytes = [redacted]) { 1 }
     private var versionMessage: ByteArray? = null
 
     protected lateinit var context: ChannelHandlerContext
@@ -49,10 +51,24 @@ abstract class NettyPeerConnection<PacketType>(
         ctx.writeAndFlush(Transport.wrapMessage(packetCodec.makeVersionPacket()))
     }
 
+    protected fun registerPreAuthIdleStateHandler(ctx: ChannelHandlerContext) {
+        val pipeline = ctx.channel().pipeline()
+        if (pipeline.get(IDLE_STATE_HANDLER_NAME) == null) {
+            pipeline.addFirst(
+                    IDLE_STATE_HANDLER_NAME,
+                    IdleStateHandler(PRE_AUTH_READ_TIMEOUT, 0, 0)
+            )
+        }
+    }
+
     protected fun registerIdleStateHandler(ctx: ChannelHandlerContext) {
-        ctx.channel().pipeline().addFirst(
-                IdleStateHandler(READ_TIMEOUT, PING_SEND_INTERVAL, 0)
-        )
+        val pipeline = ctx.channel().pipeline()
+        val handler = IdleStateHandler(READ_TIMEOUT, PING_SEND_INTERVAL, 0)
+        if (pipeline.get(IDLE_STATE_HANDLER_NAME) != null) {
+            pipeline.replace(IDLE_STATE_HANDLER_NAME, IDLE_STATE_HANDLER_NAME, handler)
+        } else {
+            pipeline.addFirst(IDLE_STATE_HANDLER_NAME, handler)
+        }
     }
 
     override fun userEventTriggered(ctx: ChannelHandlerContext?, evt: Any?) {

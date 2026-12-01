@@ -16,7 +16,8 @@ data class RestApiConfig(
         val subnodeHttpRedirect: Boolean = false,
         val maxRequestBodySize: Int,
         val maxDataSize: Int,
-        val containerRequestTimeoutMs: Long = DEFAULT_CONTAINER_REQUEST_TIMEOUT_MS
+        val containerRequestTimeoutMs: Long = DEFAULT_CONTAINER_REQUEST_TIMEOUT_MS,
+        val debugHost: String = DEFAULT_DEBUG_API_HOST
 ) : Config {
 
     init {
@@ -36,6 +37,7 @@ data class RestApiConfig(
  
          const val DEFAULT_REST_API_PORT = 7740
          const val DEFAULT_DEBUG_API_PORT = 7750
+         const val DEFAULT_DEBUG_API_HOST = "127.0.0.1"
          const val DEFAULT_MAX_REQUEST_BODY_SIZE = 1024 * 1024 * 55 // 52mb = default-tx-max-size-26mb * 2 + margin
          const val DEFAULT_MAX_DATA_SIZE = 1024 * 1024 * 55
          const val DEFAULT_CONTAINER_REQUEST_TIMEOUT_MS = 60_000L
@@ -56,6 +58,7 @@ data class RestApiConfig(
                      config.getEnvOrInt("POSTCHAIN_API_MAX_REQUEST_BODY_SIZE", "api.max-request-body-size", DEFAULT_MAX_REQUEST_BODY_SIZE),
                      config.getEnvOrInt("POSTCHAIN_API_MAX_DATA_SIZE", "api.max-data-size", DEFAULT_MAX_DATA_SIZE),
                      config.getEnvOrLong("POSTCHAIN_API_CONTAINER_REQUEST_TIMEOUT_MS", "api.container-request-timeout-ms", DEFAULT_CONTAINER_REQUEST_TIMEOUT_MS),
+                     config.getEnvOrString("POSTCHAIN_DEBUG_HOST", "debug.host", DEFAULT_DEBUG_API_HOST),
              )
          }
      }

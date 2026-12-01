@@ -25,6 +25,7 @@ import org.http4k.routing.static
 import org.http4k.server.ServerConfig
 import org.http4k.server.asServer
 import java.io.Closeable
+import java.net.InetSocketAddress
 import java.time.Duration
 
 /**
@@ -37,12 +38,25 @@ class DebugApi(
         private val listenPort: Int,
         private val debugInfoQuery: DebugInfoQuery,
         gracefulShutdown: Boolean = true,
-        requestConcurrency: Int = 0
+        requestConcurrency: Int = 0,
+        val listenHost: String = DEFAULT_DEBUG_HOST
 ) : Closeable {
 
-    companion object : KLogging()
+    companion object : KLogging() {
+        const val DEFAULT_DEBUG_HOST = "127.0.0.1"
+    }
+
+    private val nettyConfig = NettyWithCustomWorkerGroup(
+            listenPort,
+            if (gracefulShutdown) ServerConfig.StopMode.Graceful(Duration.ofSeconds(5)) else ServerConfig.StopMode.Immediate,
+            MultiThreadIoEventLoopGroup(requestConcurrency, ThreadFactoryBuilder().setNameFormat("DEBUG-API-%d").build(), NioIoHandler.newFactory()),
+            host = listenHost
+    )
 
     fun actualPort(): Int = server.port()
+
+    fun actualAddress(): InetSocketAddress =
+            nettyConfig.boundAddress ?: InetSocketAddress(listenHost, actualPort())
 
     private val app = routes(
             "/" bind static(ResourceLoader.Classpath("/debugapi-root")),
@@ -77,13 +91,9 @@ class DebugApi(
                 )
             })
             .then(app)
-            .asServer(NettyWithCustomWorkerGroup(
-                    listenPort,
-                    if (gracefulShutdown) ServerConfig.StopMode.Graceful(Duration.ofSeconds(5)) else ServerConfig.StopMode.Immediate,
-                    MultiThreadIoEventLoopGroup(requestConcurrency, ThreadFactoryBuilder().setNameFormat("DEBUG-API-%d").build(), NioIoHandler.newFactory()))
-            )
+            .asServer(nettyConfig)
             .start().also {
-                logger.info { "Debug API listening on port ${it.port()} and were given $listenPort, attached on /" }
+                logger.info { "Debug API listening on $listenHost:${it.port()} and were given $listenPort, attached on /" }
             }
 
     override fun close() {

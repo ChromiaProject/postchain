@@ -73,12 +73,13 @@ open class BaseApiInfrastructure(
             min(databaseSharedReadConcurrency, cpuMultiplier * Runtime.getRuntime().availableProcessors())
 
     val debugApi: DebugApi? = if (restApiConfig.debugPort != -1) {
-        logger.info { "Starting Debug API on port ${restApiConfig.debugPort}" }
+        logger.info { "Starting Debug API on ${restApiConfig.debugHost}:${restApiConfig.debugPort}" }
         try {
             DebugApi(
                     listenPort = restApiConfig.debugPort,
                     debugInfoQuery = DefaultDebugInfoQuery(nodeDiagnosticContext),
-                    gracefulShutdown = restApiConfig.gracefulShutdown
+                    gracefulShutdown = restApiConfig.gracefulShutdown,
+                    listenHost = restApiConfig.debugHost
             )
         } catch (e: Exception) {
             logger.error("Unable to start Debug API on port ${restApiConfig.debugPort}", e)

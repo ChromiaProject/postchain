@@ -13,14 +13,15 @@ import java.util.concurrent.TimeUnit
 
 class NettyMasterConnector(
         private val eventsReceiver: MasterConnectorEvents,
-        port: Int
+        port: Int,
+        bindHost: String = net.postchain.containers.infra.ContainerNodeConfig.DEFAULT_MASTER_BIND_HOST
 ) : MasterConnector {
 
     private val eventLoopGroup = MultiThreadIoEventLoopGroup(DefaultThreadFactory("NettyMasterServer"), NioIoHandler.newFactory())
 
     companion object : KLogging()
 
-    private val server = NettyServer(port, eventLoopGroup) { pipeline ->
+    private val server = NettyServer(port, eventLoopGroup, bindHost) { pipeline ->
         pipeline.addLast(
                 NettyMasterConnection().apply {
                     onConnectedHandler = { descriptor, connection ->

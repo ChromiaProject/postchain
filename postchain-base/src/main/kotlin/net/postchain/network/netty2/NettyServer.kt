@@ -16,6 +16,7 @@ import java.net.BindException
 class NettyServer(
         port: Int,
         eventLoopGroup: EventLoopGroup,
+        host: String? = null,
         postInitChannelHandler: (ChannelPipeline) -> Unit
 ) {
 
@@ -39,7 +40,11 @@ class NettyServer(
                 })
 
         try {
-            channelFuture = server.bind(port).sync()
+            channelFuture = if (host != null) {
+                server.bind(host, port).sync()
+            } else {
+                server.bind(port).sync()
+            }
         } catch (e: BindException) {
             throw UserMistake("Unable to bind to port ${port}: ${e.message}")
         }

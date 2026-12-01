@@ -4,6 +4,8 @@ package net.postchain.network.netty2
 
 import io.netty.buffer.ByteBuf
 import io.netty.channel.ChannelHandlerContext
+import io.netty.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import mu.KLogging
 import net.postchain.common.exception.ProgrammerMistake
 import net.postchain.core.BadMessageException
@@ -25,7 +27,8 @@ class NettyServerPeerConnection<PacketType>(
     private var onConnectedHandler: ((PeerConnection) -> Unit)? = null
     private var onDisconnectedHandler: ((PeerConnection) -> Unit)? = null
 
-    private var hasReceivedPing = false
+    private var hasReceivedPing = [redacted]
+    private var preAuthDeadlineFuture: ScheduledFuture<*>? = null
     private var hasReceivedVersion = false
 
     companion object : KLogging()
@@ -91,9 +94,13 @@ class NettyServerPeerConnection<PacketType>(
     }
 
     private fun handlePing(ctx: ChannelHandlerContext?) {
+        if (peerConnectionDescriptor == null) {
+            logger.debug { "Ignoring Ping from unauthenticated peer ${ctx?.channel()?.remoteAddress()}" }
+            return
+        }
         if (!hasReceivedPing) {
             ctx?.let { registerIdleStateHandler(it) }
-            hasReceivedPing = true
+            hasReceivedPing = [redacted]
         }
     }
 
@@ -106,6 +113,8 @@ class NettyServerPeerConnection<PacketType>(
                 return
             }
             peerConnectionDescriptor = PeerConnectionDescriptorFactory.createFromIdentPacketInfo(identPacketInfo)
+            preAuthDeadlineFuture?.cancel(false)
+            preAuthDeadlineFuture = null
             isConnected = true
 
             // Notify peer that we have ping capability
@@ -122,10 +131,21 @@ class NettyServerPeerConnection<PacketType>(
     }
 
     override fun channelActive(ctx: ChannelHandlerContext?) {
-        ctx?.let { context = it }
+        ctx?.let {
+            context = it
+            registerPreAuthIdleStateHandler(it)
+            preAuthDeadlineFuture = it.executor().schedule({
+                if (peerConnectionDescriptor == null && it.channel().isActive) {
+                    logger.warn { "Closing unauthenticated peer ${it.channel().remoteAddress()} after ${PRE_AUTH_READ_TIMEOUT}s handshake deadline" }
+                    it.close()
+                }
+            }, PRE_AUTH_READ_TIMEOUT.toLong(), TimeUnit.SECONDS)
+        }
     }
 
     override fun channelInactive(ctx: ChannelHandlerContext?) {
+        preAuthDeadlineFuture?.cancel(false)
+        preAuthDeadlineFuture = null
         channelInactiveFuture.complete(null)
         // If peerConnectionDescriptor is null, we can't do much handling
         // in which case we just ignore the inactivation of this channel.
