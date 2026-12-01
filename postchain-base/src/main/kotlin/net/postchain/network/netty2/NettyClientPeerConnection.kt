@@ -28,7 +28,7 @@ class NettyClientPeerConnection<PacketType>(
     companion object : KLogging()
 
     private var nettyClient: NettyClient? = null
-    private var hasReceivedPing = false
+    private var hasReceivedPing = [redacted]
     private var hasReceivedVersion = false
     private var peerPacketHandler: PeerPacketHandler? = null
     private lateinit var onConnected: () -> Unit
@@ -99,7 +99,7 @@ class NettyClientPeerConnection<PacketType>(
                 sendPing(it)
                 registerIdleStateHandler(it)
             }
-            hasReceivedPing = true
+            hasReceivedPing = [redacted]
         }
     }
 
@@ -108,7 +108,9 @@ class NettyClientPeerConnection<PacketType>(
     }
 
     override fun sendPacket(packet: LazyPacket) {
-        context.writeAndFlush(Transport.wrapMessage(packet.value))
+        if (isContextInitialized()) {
+            sendPacketSafely(context, packet)
+        }
     }
 
     override fun remoteAddress(): String {
