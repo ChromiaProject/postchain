@@ -14,7 +14,7 @@ include:
     - docker run
       --detach
       --name postgres
-      --env POSTGRES_PASSWORD=postchain
+      --env POSTGRES_PASSWORD=[redacted]
       --env POSTGRES_USER=postchain
       --env PGDATA=/pgtmpfs
       --tmpfs=/pgtmpfs:size=1000m
@@ -93,7 +93,7 @@ build:
       - tags
   cache:
     - paths: [ .m2/repository ]
-    - key: kotlin-ic
+    - key: "kotlin-ic-$CI_COMMIT_REF_SLUG"
       paths:
         - "*/target/classes"
         - "*/target/test-classes"
