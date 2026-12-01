@@ -10,6 +10,7 @@ import com.google.gson.JsonDeserializer
 import com.google.gson.JsonElement
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
+import com.google.gson.JsonParseException
 import com.google.gson.JsonPrimitive
 import com.google.gson.JsonSerializationContext
 import com.google.gson.JsonSerializer
@@ -27,13 +28,34 @@ internal fun errorMsg(number: BigDecimal) = "Could not deserialize number '$numb
 class GtvAdapter(val strict: Boolean = true, val supportBigInteger: Boolean = true) : JsonDeserializer<Gtv>, JsonSerializer<Gtv> {
     constructor(strict: Boolean = true): this(strict, supportBigInteger = false)
 
-    override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext): Gtv {
+    companion object {
+        const val MAX_JSON_DEPTH = 128
+    }
+
+    override fun deserialize(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext): Gtv =
+            deserializeWithDepth(json, typeOfT, context, 0)
+
+    private fun deserializeWithDepth(json: JsonElement, typeOfT: Type, context: JsonDeserializationContext, depth: Int): Gtv {
+        if (depth > MAX_JSON_DEPTH) {
+            throw JsonParseException("Maximum JSON nesting depth ($MAX_JSON_DEPTH) exceeded")
+        }
         if (json.isJsonPrimitive) {
             val prim = json.asJsonPrimitive
             return if (prim.isBoolean)
                 gtv(if (prim.asBoolean) 1L else 0L)
             else if (prim.isNumber) {
-                val number = prim.asBigDecimal
+                val number = try {
+                    prim.asBigDecimal
+                } catch (e: NumberFormatException) {
+                    throw ProgrammerMistake("Could not deserialize number '${prim.asString}' to GtvInteger, valid numbers must be integers and be in range: [-2^63, (2^63)-1]", e)
+                }
+                if (number.signum() == 0) {
+                    return gtv(0L)
+                }
+                val integerDigits = number.precision().toLong() - number.scale().toLong()
+                if (number.scale() < -20 || number.scale() > 1000 || integerDigits < 1L || integerDigits > 19L) {
+                    throw ProgrammerMistake(errorMsg(number))
+                }
                 try {
                     gtv(number.longValueExact())
                 } catch (e: ArithmeticException) {
@@ -44,14 +66,14 @@ class GtvAdapter(val strict: Boolean = true, val supportBigInteger: Boolean = tr
             else throw ProgrammerMistake("Can't deserialize JSON primitive")
         } else if (json.isJsonArray) {
             val arr = json.asJsonArray
-            return gtv(*arr.map { deserialize(it, typeOfT, context) }.toTypedArray())
+            return gtv(*arr.map { deserializeWithDepth(it, typeOfT, context, depth + 1) }.toTypedArray())
         } else if (json.isJsonNull) {
             return GtvNull
         } else if (json.isJsonObject) {
             val obj = json.asJsonObject
             val mut = mutableMapOf<String, Gtv>()
             obj.entrySet().forEach {
-                mut[it.key] = deserialize(it.value, typeOfT, context)
+                mut[it.key] = deserializeWithDepth(it.value, typeOfT, context, depth + 1)
             }
             return gtv(mut)
         } else throw ProgrammerMistake("Could not deserialize JSON element")

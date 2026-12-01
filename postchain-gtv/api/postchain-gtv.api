@@ -37,6 +37,8 @@ public final class net/postchain/gtv/Gtv$DefaultImpls {
 }
 
 public final class net/postchain/gtv/GtvAdapter : com/google/gson/JsonDeserializer, com/google/gson/JsonSerializer {
+	public static final field Companion Lnet/postchain/gtv/GtvAdapter$Companion;
+	public static final field MAX_JSON_DEPTH I
 	public fun <init> ()V
 	public fun <init> (Z)V
 	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -48,6 +50,9 @@ public final class net/postchain/gtv/GtvAdapter : com/google/gson/JsonDeserializ
 	public final fun getSupportBigInteger ()Z
 	public synthetic fun serialize (Ljava/lang/Object;Ljava/lang/reflect/Type;Lcom/google/gson/JsonSerializationContext;)Lcom/google/gson/JsonElement;
 	public fun serialize (Lnet/postchain/gtv/Gtv;Ljava/lang/reflect/Type;Lcom/google/gson/JsonSerializationContext;)Lcom/google/gson/JsonElement;
+}
+
+public final class net/postchain/gtv/GtvAdapter$Companion {
 }
 
 public final class net/postchain/gtv/GtvArray : net/postchain/gtv/GtvCollection {

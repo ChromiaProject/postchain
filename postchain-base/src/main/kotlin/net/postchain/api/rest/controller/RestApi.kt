@@ -931,6 +931,9 @@ class RestApi(
                         next(request)
                     } catch (e: Exception) {
                         onError(e, request)
+                    } catch (e: StackOverflowError) {
+                        logger.warn { "StackOverflowError while handling REST request ${request.uri}: input nesting depth exceeded" }
+                        errorResponse(request, BAD_REQUEST, "Maximum input nesting depth exceeded")
                     }
                 }
             })

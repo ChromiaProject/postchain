@@ -35,12 +35,17 @@ class BaseAsyncQueryQueue(
         private val resultRetentionSeconds: Long,
         private val storage: Storage,
         private val chainID: Long,
+        private val maxResults: Int = DEFAULT_MAX_RESULTS,
         private val queryExecutor: (EContext, GtxQuery) -> Pair<Gtv, Long>,
 ) : AsyncQueryQueue {
 
-    companion object : KLogging()
+    companion object : KLogging() {
+        const val DEFAULT_MAX_RESULTS = 10_000
+    }
 
-    private val results = ConcurrentHashMap<WrappedByteArray, AsyncQueryResponse>() // rid -> response
+    private val resultsLock = Any()
+    private val results = ConcurrentHashMap<WrappedByteArray, AsyncQueryResponse>() // rid -> response (bounded, reject-at-cap with 503)
+    private val cleanupFutures = ConcurrentHashMap<WrappedByteArray, ScheduledFuture<*>>()
 
     private val executor: ExecutorService = ThreadPoolExecutor(
             1,
@@ -63,15 +68,41 @@ class BaseAsyncQueryQueue(
      * @throws UnavailableException if the queue is full
      * @throws DuplicateException if the query RID is already in the queue
      */
+    private fun scheduleCleanup(queryRid: WrappedByteArray, expectedResponse: AsyncQueryResponse?) {
+        val prev = cleanupFutures.remove(queryRid)
+        prev?.cancel(false)
+        val futureRef = AtomicReference<ScheduledFuture<*>?>()
+        val cleanup = timeouter.schedule({
+            logger.debug { "Clean-up $queryRid" }
+            cleanupFutures.remove(queryRid, futureRef.get())
+            if (expectedResponse != null) {
+                results.remove(queryRid, expectedResponse)
+            } else {
+                results.remove(queryRid)
+            }
+        }, resultRetentionSeconds, TimeUnit.SECONDS)
+        futureRef.set(cleanup)
+        cleanupFutures.put(queryRid, cleanup)?.cancel(false)
+    }
+
     override fun enqueueQuery(queryRid: WrappedByteArray, query: GtxQuery) {
-        if (results.putIfAbsent(queryRid, AsyncQueryResponse(
-                        status = AsyncQueryResponseStatus.PENDING,
-                        queryResponse = GtvNull,
-                        errorMessage = null,
-                        blockHeight = null,
-                )) != null) {
-            logger.debug { "Query $queryRid already in queue" }
-            throw DuplicateException("Query already in queue")
+        val pendingResponse = AsyncQueryResponse(
+                status = AsyncQueryResponseStatus.PENDING,
+                queryResponse = GtvNull,
+                errorMessage = null,
+                blockHeight = null,
+        )
+        synchronized(resultsLock) {
+            if (results.containsKey(queryRid)) {
+                logger.debug { "Query $queryRid already in queue" }
+                throw DuplicateException("Query already in queue")
+            }
+            if (results.size >= maxResults) {
+                logger.debug { "Query result cache is full ($maxResults entries)" }
+                throw UnavailableException("Query result cache is full")
+            }
+            cleanupFutures.remove(queryRid)?.cancel(false)
+            results[queryRid] = pendingResponse
         }
 
         try {
@@ -144,10 +175,7 @@ class BaseAsyncQueryQueue(
                     ))
                 } finally {
                     timeoutFuture.get()?.cancel(false)
-                    timeouter.schedule({
-                        logger.debug { "Clean-up $queryRid" }
-                        results.remove(queryRid)
-                    }, resultRetentionSeconds, TimeUnit.SECONDS)
+                    scheduleCleanup(queryRid, results[queryRid])
                 }
             }
             if (!future.isDone) {
@@ -164,16 +192,14 @@ class BaseAsyncQueryQueue(
                             }
                         }
                     }
-                    timeouter.schedule({
-                        logger.debug { "Clean-up $queryRid" }
-                        results.remove(queryRid)
-                    }, resultRetentionSeconds, TimeUnit.SECONDS)
+                    scheduleCleanup(queryRid, results[queryRid])
                 }, queryTimeoutSeconds, TimeUnit.SECONDS))
             }
             logger.debug { "Query $queryRid enqueued" }
         } catch (_: RejectedExecutionException) {
             logger.debug { "Query queue is full" }
-            results.remove(queryRid)
+            cleanupFutures.remove(queryRid)?.cancel(false)
+            results.remove(queryRid, pendingResponse)
             throw UnavailableException("Query queue is full")
         }
     }
