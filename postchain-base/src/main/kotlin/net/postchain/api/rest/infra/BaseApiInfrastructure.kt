@@ -56,7 +56,10 @@ open class BaseApiInfrastructure(
                 containerRequestConcurrency = -1,
                 subnodeHttpRedirect = subnodeHttpRedirect,
                 maxRequestBodySize = maxRequestBodySize,
-                maxDataSize = maxDataSize
+                maxDataSize = maxDataSize,
+                rateLimitPerIpRequestsPerSecond = rateLimitPerIpRequestsPerSecond,
+                rateLimitPerIpBurst = rateLimitPerIpBurst,
+                rateLimitMaxTrackedIps = rateLimitMaxTrackedIps,
         )
     }
 

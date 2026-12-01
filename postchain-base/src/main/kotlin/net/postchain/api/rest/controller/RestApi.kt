@@ -32,6 +32,7 @@ import net.postchain.api.rest.configurationInBody
 import net.postchain.api.rest.configurationOutBody
 import net.postchain.api.rest.containerQuery
 import net.postchain.api.rest.controller.http4k.NettyWithCustomWorkerGroup
+import net.postchain.api.rest.controller.http4k.PerIpRateLimiter
 import net.postchain.api.rest.decodeTxQuery
 import net.postchain.api.rest.decodedTxInfoExtBody
 import net.postchain.api.rest.emptyBody
@@ -206,7 +207,16 @@ class RestApi(
         private val subnodeHttpRedirect: Boolean = false,
         val maxRequestBodySize: Int = RestApiConfig.DEFAULT_MAX_REQUEST_BODY_SIZE,
         val maxDataSize: Int = RestApiConfig.DEFAULT_MAX_DATA_SIZE,
+        val rateLimitPerIpRequestsPerSecond: Int = RestApiConfig.DEFAULT_RATE_LIMIT_PER_IP_REQUESTS_PER_SECOND,
+        val rateLimitPerIpBurst: Int = RestApiConfig.DEFAULT_RATE_LIMIT_PER_IP_BURST,
+        val rateLimitMaxTrackedIps: Int = RestApiConfig.DEFAULT_RATE_LIMIT_MAX_TRACKED_IPS,
 ) : Modellable, Closeable {
+
+    internal val rateLimiter: PerIpRateLimiter = PerIpRateLimiter(
+            requestsPerSecond = rateLimitPerIpRequestsPerSecond,
+            burstSize = rateLimitPerIpBurst,
+            maxTrackedIps = rateLimitMaxTrackedIps,
+    )
 
     companion object : KLogging() {
         const val REST_API_VERSION = 22
@@ -943,7 +953,8 @@ class RestApi(
                     listenPort,
                     if (gracefulShutdown) ServerConfig.StopMode.Graceful(Duration.ofSeconds(5)) else ServerConfig.StopMode.Immediate,
                     MultiThreadIoEventLoopGroup(requestConcurrency, ThreadFactoryBuilder().setNameFormat("REST-API-%d").build(), NioIoHandler.newFactory()),
-                    maxRequestBodySize
+                    maxRequestBodySize,
+                    rateLimiter,
             ))
             .start().also {
                 logger.info { "Rest API is listening on port ${it.port()} and is attached on $basePath/" }

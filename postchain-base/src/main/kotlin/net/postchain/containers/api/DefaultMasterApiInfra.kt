@@ -110,6 +110,9 @@ class DefaultMasterApiInfra(
                     subnodeHttpRedirect = subnodeHttpRedirect,
                     maxRequestBodySize = maxRequestBodySize,
                     maxDataSize = maxDataSize,
+                    rateLimitPerIpRequestsPerSecond = rateLimitPerIpRequestsPerSecond,
+                    rateLimitPerIpBurst = rateLimitPerIpBurst,
+                    rateLimitMaxTrackedIps = rateLimitMaxTrackedIps,
             )
         }
     }

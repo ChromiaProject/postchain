@@ -26,7 +26,8 @@ class NettyWithCustomWorkerGroup(
         val port: Int = 8000,
         override val stopMode: StopMode,
         private val workerGroup: EventLoopGroup,
-        val aggregatorMaxContentLength: Int = 0 // No post data allowed by default
+        val aggregatorMaxContentLength: Int = 0, // No post data allowed by default
+        val rateLimiter: PerIpRateLimiter? = null
 ) : ServerConfig {
 
     val shutdownTimeoutMillis = when (stopMode) {
@@ -51,6 +52,7 @@ class NettyWithCustomWorkerGroup(
                         public override fun initChannel(ch: SocketChannel) {
                             ch.pipeline().addLast("codec", HttpServerCodec())
                             ch.pipeline().addLast("keepAlive", HttpServerKeepAliveHandler())
+                            ch.pipeline().addLast("requestGuard", PerIpRateLimitHandler(rateLimiter, aggregatorMaxContentLength))
                             ch.pipeline().addLast("aggregator", HttpObjectAggregator(aggregatorMaxContentLength))
                             ch.pipeline().addLast("streamer", ChunkedWriteHandler())
                             ch.pipeline().addLast("httpHandler", Http4kChannelHandler(http, appExecutor))
