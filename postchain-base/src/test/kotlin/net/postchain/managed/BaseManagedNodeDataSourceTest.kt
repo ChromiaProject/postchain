@@ -28,7 +28,7 @@ import net.postchain.gtv.merkleHash
 import net.postchain.managed.query.QueryRunner
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -274,19 +274,20 @@ class BaseManagedNodeDataSourceTest {
         assertEquals(expected, sut.isBlockchainProvider(KeyPairHelper.keyPair(0).pubKey, ZERO_RID))
     }
 
-    @Test
-    fun testIsBlockchainProviderUserMistake() {
+    @ParameterizedTest
+    @MethodSource("isBlockchainProviderUserMistakeTestData")
+    fun testIsBlockchainProviderUserMistake(message: String) {
         val queryRunner: QueryRunner = mock {
             on { query(eq("nm_api_version"), any()) } doReturn gtv(19)
             on { query(eq("nm_is_blockchain_provider"), any()) } doAnswer {
-                throw UserMistake("Unknown blockchain ${ZERO_RID.wData}")
+                throw UserMistake(message)
             }
         }
         val sut = BaseManagedNodeDataSource(queryRunner, mock {
             on { pubKeyByteArray } doReturn byteArrayOf()
         })
-        // Behavior prior to NP API v19: returns the `true` by default
-        assertTrue(sut.isBlockchainProvider(KeyPairHelper.keyPair(0).pubKey, ZERO_RID))
+        // An unknown provider or blockchain must never count as a provider
+        assertFalse(sut.isBlockchainProvider(KeyPairHelper.keyPair(0).pubKey, ZERO_RID))
     }
 
     @ParameterizedTest
@@ -553,12 +554,18 @@ class BaseManagedNodeDataSourceTest {
         @JvmStatic
         fun isBlockchainProviderTestData(): List<Array<Any>> {
             return listOf(
-                    arrayOf(18, gtv(true), true),
-                    arrayOf(18, gtv(false), true), // both are true
+                    arrayOf(18, gtv(true), false), // the directory chain can't answer before NM API v19
+                    arrayOf(18, gtv(false), false),
                     arrayOf(19, gtv(true), true),
                     arrayOf(19, gtv(false), false),
             )
         }
+
+        @JvmStatic
+        fun isBlockchainProviderUserMistakeTestData(): List<Array<Any>> = listOf(
+                arrayOf("Unknown provider"),
+                arrayOf("Unknown blockchain ${ZERO_RID.toHex()}"),
+        )
 
         @JvmStatic
         fun getBlockchainApiUrlsTestData(): List<Array<Any>> = listOf(
