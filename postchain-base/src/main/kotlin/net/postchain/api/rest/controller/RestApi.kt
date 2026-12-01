@@ -172,6 +172,7 @@ const val BLOCKCHAIN_RID = "blockchainRid"
 const val UNAUTHORIZED_INVALID_SIGNATURE = "Invalid signature"
 const val UNAUTHORIZED_REQUIRE_SIGNATURE_IN_MANAGED_MODE = "Configuration must be signed"
 const val FORBIDDEN_CONFIG_NOT_SIGNED_BY_PROVIDER = "Configuration must be signed by blockchain provider"
+const val FORBIDDEN_DISALLOWED_CONFIG_CLASS = "Configuration references disallowed class outside allowed packages"
 
 const val DATA_TRUNCATED_HEADER = "X-Data-Truncated"
 const val TRANSACTION_TIMESTAMP = "X-Transaction-Timestamp"
@@ -861,6 +862,8 @@ class RestApi(
             }
         }
 
+        validateNativeAndHybridComputeAllowlist(configuration)
+
         try {
             model.validateBlockchainConfiguration(configuration)
         } catch (e: UserMistake) {
@@ -878,6 +881,57 @@ class RestApi(
             action(model.blockchainConfiguration.dataSource, model.postchainContext.cryptoSystem)
         }
     }
+
+    internal fun validateNativeAndHybridComputeAllowlist(configuration: Gtv) {
+        if (configuration.type != GtvType.DICT) return
+        val dict = configuration.asDict()
+        val gtx = dict["gtx"]
+        if (gtx != null && gtx.type == GtvType.DICT) {
+            val rell = gtx.asDict()["rell"]
+            if (rell != null && rell.type == GtvType.DICT) {
+                val nativeEntry = rell.asDict()["native"]
+                if (nativeEntry != null && nativeEntry.type != GtvType.NULL) {
+                    throw ForbiddenException("$FORBIDDEN_DISALLOWED_CONFIG_CLASS: gtx.rell.native is forbidden")
+                }
+            }
+        }
+        val hybridCompute = dict["hybridcompute"]
+        if (hybridCompute != null && hybridCompute.type == GtvType.DICT) {
+            val hcDict = hybridCompute.asDict()
+            val singleEngine = hcDict["engine"]
+            if (singleEngine != null && singleEngine.type == GtvType.STRING) {
+                val className = singleEngine.asString()
+                if (!isAllowedConfigClass(className)) {
+                    throw ForbiddenException("$FORBIDDEN_DISALLOWED_CONFIG_CLASS: $className")
+                }
+            }
+            for (listKey in listOf("engines", "fast_engines")) {
+                val engines = hcDict[listKey]
+                if (engines != null && engines.type == GtvType.ARRAY) {
+                    for (eng in engines.asArray()) {
+                        if (eng.type == GtvType.STRING) {
+                            val className = eng.asString()
+                            if (!isAllowedConfigClass(className)) {
+                                throw ForbiddenException("$FORBIDDEN_DISALLOWED_CONFIG_CLASS: $className")
+                            }
+                        }
+                    }
+                } else if (engines != null && engines.type == GtvType.DICT) {
+                    for (eng in engines.asDict().values) {
+                        if (eng.type == GtvType.STRING) {
+                            val className = eng.asString()
+                            if (!isAllowedConfigClass(className)) {
+                                throw ForbiddenException("$FORBIDDEN_DISALLOWED_CONFIG_CLASS: $className")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isAllowedConfigClass(className: String): Boolean =
+            className.startsWith("net.postchain.")
 
     private fun getErrors(request: Request): Response {
         val model = model(request)

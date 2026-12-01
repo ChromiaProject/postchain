@@ -3,6 +3,7 @@ package net.postchain.gtx
 import mu.KLogging
 import mu.withLoggingContext
 import net.postchain.base.configuration.BlockchainConfigurationData
+import java.lang.reflect.Modifier
 import net.postchain.base.configuration.BlockchainConfigurationOptions
 import net.postchain.base.data.DatabaseAccess
 import net.postchain.base.snapshot.SnapshotBlockchainConfigurationData
@@ -62,17 +63,28 @@ open class GTXBlockchainConfigurationFactory : BlockchainConfigurationFactory {
                     else -> name
                 }
 
-                val moduleClass = try {
-                    Class.forName(className).getConstructor()
+                val classLoader = Thread.currentThread().contextClassLoader
+                        ?: GTXBlockchainConfigurationFactory::class.java.classLoader
+                val clazz = try {
+                    Class.forName(className, false, classLoader)
                 } catch (_: ClassNotFoundException) {
                     throw UserMistake("GTX module class not found: $className")
                 }
+                if (!GTXModule::class.java.isAssignableFrom(clazz) && !GTXModuleFactory::class.java.isAssignableFrom(clazz)) {
+                    throw UserMistake("GTX module class not recognized: $className. Expected GTXModule or GTXModuleFactory.")
+                }
+                if (Modifier.isAbstract(clazz.modifiers) || clazz.isInterface) {
+                    throw UserMistake("GTX module class cannot be abstract or interface: $className.")
+                }
                 try {
+                    val moduleClass = clazz.getConstructor()
                     return when (val instance = moduleClass.newInstance()) {
                         is GTXModule -> instance
                         is GTXModuleFactory -> instance.makeModule(data.rawConfig, blockchainRID)
                         else -> throw UserMistake("GTX module class not recognized: $className. Expected GTXModule or GTXModuleFactory.")
                     }
+                } catch (e: UserMistake) {
+                    throw e
                 } catch (e: Exception) {
                     logger.warn("Unable to create GTX module: ${e.message}", e)
                     throw UserMistake("Unable to create GTX module: $className")

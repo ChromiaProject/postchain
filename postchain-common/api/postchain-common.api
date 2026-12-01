@@ -128,7 +128,8 @@ public class net/postchain/common/exception/UserMistake : java/lang/RuntimeExcep
 }
 
 public final class net/postchain/common/reflection/ClassloaderKt {
-	public static final fun constructorOf (Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Constructor;
+	public static final synthetic fun constructorOf (Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Constructor;
+	public static final fun resolveConstructor (Ljava/lang/String;Ljava/lang/Class;[Ljava/lang/Class;)Ljava/lang/reflect/Constructor;
 }
 
 public final class net/postchain/common/rest/AnchoringChainCheck {
