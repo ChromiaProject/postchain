@@ -244,8 +244,9 @@ open class BaseManagedNodeDataSource(val queryRunner: QueryRunner, val appConfig
         )
     }
 
+    /** `true` only if the directory chain confirms deploy access; unknown provider or blockchain means `false`. */
     override fun isBlockchainProvider(providerPubKey: PubKey, blockchainRid: BlockchainRid): Boolean {
-        if (nmApiVersion < 19) return true
+        if (nmApiVersion < 19) return false
 
         return try {
             query(
@@ -257,8 +258,8 @@ open class BaseManagedNodeDataSource(val queryRunner: QueryRunner, val appConfig
             ).asBoolean()
 
         } catch (e: UserMistake) {
-            logger.error { "Can't check if ${providerPubKey.data.wrap()} is a blockchain provider for ${blockchainRid.data.wrap()}: ${e.message}" }
-            true // Behavior prior to NP API v19: returns the `true` by default
+            logger.info { "${providerPubKey.data.wrap()} is not a blockchain provider for ${blockchainRid.data.wrap()}: ${e.message}" }
+            false
         }
     }
 

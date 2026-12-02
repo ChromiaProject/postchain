@@ -278,7 +278,7 @@ open class PostchainModel(
                 config.shutdownModules()
             }
 
-            false
+            false // Never commit: roll back what validation wrote (schema init)
         }
     }
 
