@@ -38,14 +38,14 @@ class MlDsa65AgainstLiveCodeTest {
         val key = mlDsa65.generateKeyPair()
         assertThat(MlDsa65CryptoSystem.oidOf(key.pubKey.data)).isEqualTo(NISTObjectIdentifiers.id_ml_dsa_65)
         assertThat(mlDsa65.validatePubKey(key.pubKey.data)).isTrue()
-        assertThat(live44.validatePubKey(key.pubKey.data)).isTrue()
+        assertThat(live44.validatePubKey(key.pubKey.data)).isFalse()
 
         val signature = mlDsa65.buildSigMaker(key).signMessage(message)
         assertThat(signature.data.size).isEqualTo(MlDsa65CryptoSystem.SIGNATURE_BYTES)
         assertThat(mlDsa65.makeVerifier()(message, signature)).isTrue()
 
         assertThrows<UserMistake> { live44.verifyDigest(live44.digest(message), signature) }
-        assertThat(live44.validatePubKey(key.pubKey.data)).isTrue()
+        assertThat(live44.validatePubKey(key.pubKey.data)).isFalse()
     }
 
     @Test

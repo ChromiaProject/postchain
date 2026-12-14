@@ -47,10 +47,11 @@ class DilithiumCryptoSystem : BaseCryptoSystem() {
         return KeyPair(keyPair.public.encoded, keyPair.private.encoded)
     }
 
+    /** Accepts only an ML-DSA-44 SPKI; ML-DSA-65 and ML-DSA-87 keys decode under the same JCA name. */
     override fun validatePubKey(pubKey: ByteArray): Boolean = try {
         decodePublicKey(PubKey(pubKey))
-        true
-    } catch (_: InvalidKeySpecException) {
+        isMlDsa44(pubKey)
+    } catch (_: Exception) {
         false
     }
 
@@ -80,7 +81,20 @@ class DilithiumCryptoSystem : BaseCryptoSystem() {
         const val ALGORITHM = "ML-DSA"
         const val PROVIDER = "BC"
 
+        /** FIPS 204 signature length for ML-DSA-44. */
+        const val SIGNATURE_BYTES = 2420
+
+        private fun isMlDsa44(pubKey: ByteArray): Boolean =
+                SubjectPublicKeyInfo.getInstance(ASN1InputStream(pubKey).readObject()).algorithm.algorithm ==
+                        NISTObjectIdentifiers.id_ml_dsa_44
+
+        /**
+         * Verifies an ML-DSA-44 signature. The JCA `ML-DSA` verifier accepts every parameter set,
+         * so the key's OID and the signature length are checked here and anything else fails.
+         */
         fun verifyDilithiumSignature(digest: ByteArray, subjectID: ByteArray, data: ByteArray): Boolean {
+            if (data.size != SIGNATURE_BYTES) return false
+            if (!try { isMlDsa44(subjectID) } catch (_: Exception) { false }) return false
             if (Security.getProvider(PROVIDER) == null) {
                 Security.addProvider(BouncyCastleProvider())
             }

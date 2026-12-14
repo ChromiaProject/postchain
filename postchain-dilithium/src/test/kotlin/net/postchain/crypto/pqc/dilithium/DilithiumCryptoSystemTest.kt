@@ -70,4 +70,24 @@ class DilithiumCryptoSystemTest {
         assertThat(verifier(data, bogusSignature)).isFalse()
         assertThat(sut.verifyDigest(sut.digest(data), bogusSignature)).isFalse()
     }
+
+    @Test
+    fun `dilithium2 accepts only ML-DSA-44 keys and signatures`() {
+        val dilithium2 = DilithiumCryptoSystem()
+        val mlDsa65 = MlDsa65CryptoSystem()
+        val key65 = mlDsa65.generateKeyPair()
+        val digest = dilithium2.digest("algorithm pinning".toByteArray())
+        val signature65 = mlDsa65.buildSigMaker(key65).signDigest(digest)
+
+        assertThat(mlDsa65.verifyDigest(digest, signature65)).isTrue()
+        assertThat(dilithium2.validatePubKey(key65.pubKey.data)).isFalse()
+        assertThat(DilithiumCryptoSystem.verifyDilithiumSignature(digest, key65.pubKey.data, signature65.data)).isFalse()
+        assertThrows<net.postchain.common.exception.UserMistake> { dilithium2.verifyDigest(digest, signature65) }
+
+        val key44 = dilithium2.generateKeyPair()
+        val signature44 = dilithium2.buildSigMaker(key44).signDigest(digest)
+        assertThat(dilithium2.validatePubKey(key44.pubKey.data)).isTrue()
+        assertThat(DilithiumCryptoSystem.verifyDilithiumSignature(digest, key44.pubKey.data, signature44.data)).isTrue()
+        assertThat(mlDsa65.validatePubKey(key44.pubKey.data)).isFalse()
+    }
 }
