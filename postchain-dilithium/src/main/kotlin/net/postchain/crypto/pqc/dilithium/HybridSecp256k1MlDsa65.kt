@@ -15,27 +15,31 @@ import java.security.MessageDigest
  *
  * The wire format matches the FT4 constants. Header `PQ\x01\x02`, then a 16-bit
  * length and the classical part, then a 16-bit length and the ML-DSA-65 part.
- * Both halves sign SHA-256("chromia-pqc-v1:hybrid-secp256k1-mldsa65" || digest).
- * The ML-DSA half is pure ML-DSA over that 32-byte domain digest, the same call
- * [MlDsa65CryptoSystem] uses. This is not a consensus crypto system.
+ * Both halves sign d' = SHA-256(D || digest) with D = "chromia-pqc-v1:hybrid-secp256k1-mldsa65".
+ * The secp256k1 half signs d' as the hash (raw r || s, low S). The ML-DSA half is pure ML-DSA-65
+ * over d' with the FIPS 204 context set to D (PQ signature spec v1, section 3), so that a hybrid
+ * ML-DSA half can never be replayed as a pure ML-DSA-65 signature or the reverse. This matches the
+ * Postchain, Rell, FT4 and TypeScript implementations of the spec. This is not a consensus crypto system.
  */
 object HybridSecp256k1MlDsa65 {
     val HEADER: ByteArray = byteArrayOf(0x50, 0x51, 0x01, 0x02)
     const val DOMAIN: String = "chromia-pqc-v1:hybrid-secp256k1-mldsa65"
+
+    /** D as bytes: the domain prefix of d' and the ML-DSA-65 context of the hybrid. */
+    private val DOMAIN_BYTES: ByteArray = DOMAIN.toByteArray(Charsets.US_ASCII)
     const val PUBKEY_BYTES: Int = 2015
     const val SIGNATURE_BYTES: Int = 3381
 
     private const val SECP_PUB_BYTES = 33
     private const val SECP_SIG_BYTES = 64
     private const val ML_DSA_65_SPKI_BYTES = 1974
-    private val mlDsa65 = MlDsa65CryptoSystem()
     private val secp256k1 = Secp256K1CryptoSystem()
 
     fun domainDigest(dataHash: ByteArray): ByteArray {
         if (dataHash.size != 32) {
             throw UserMistake("Hybrid digest must be 32 bytes, was ${dataHash.size}")
         }
-        val prefix = DOMAIN.toByteArray(Charsets.UTF_8)
+        val prefix = DOMAIN_BYTES
         val input = ByteArray(prefix.size + dataHash.size)
         System.arraycopy(prefix, 0, input, 0, prefix.size)
         System.arraycopy(dataHash, 0, input, prefix.size, dataHash.size)
@@ -48,7 +52,7 @@ object HybridSecp256k1MlDsa65 {
         }
         val domain = domainDigest(dataHash)
         val secpSignature = secp256k1.buildSigMaker(secpKey).signDigest(domain).data
-        val mlSignature = mlDsa65.buildSigMaker(mlDsaKey).signDigest(domain).data
+        val mlSignature = MlDsa65CryptoSystem.signMlDsa65WithContext(mlDsaKey, domain, DOMAIN_BYTES)
         return encode(HEADER, secpKey.pubKey.data, mlDsaKey.pubKey.data) to
                 encode(HEADER, secpSignature, mlSignature)
     }
@@ -81,7 +85,7 @@ object HybridSecp256k1MlDsa65 {
         }
         if (!secpOk) return false
         return try {
-            MlDsa65CryptoSystem.verifyMlDsa65Signature(domain, mlPub, mlSig)
+            MlDsa65CryptoSystem.verifyMlDsa65WithContext(domain, mlPub, mlSig, DOMAIN_BYTES)
         } catch (_: Exception) {
             false
         }

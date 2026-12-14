@@ -78,6 +78,34 @@ class HybridSecp256k1MlDsa65Test {
         assertThat(HybridSecp256k1MlDsa65.verify(digest, pubkey, signature)).isFalse()
     }
 
+    @Test
+    fun `an ML-DSA half signed with an empty context (pre-spec format) is rejected`() {
+        val secpKey = secp.generateKeyPair()
+        val mlKey = ml.generateKeyPair()
+        val domain = HybridSecp256k1MlDsa65.domainDigest(digest)
+        val secpSig = secp.buildSigMaker(secpKey).signDigest(domain).data
+        val emptyContextSig = ml.buildSigMaker(mlKey).signDigest(domain).data
+        val pubkey = HybridSecp256k1MlDsa65.encode(HybridSecp256k1MlDsa65.HEADER, secpKey.pubKey.data, mlKey.pubKey.data)
+        val signature = HybridSecp256k1MlDsa65.encode(HybridSecp256k1MlDsa65.HEADER, secpSig, emptyContextSig)
+        assertThat(HybridSecp256k1MlDsa65.verify(digest, pubkey, signature)).isFalse()
+    }
+
+    @Test
+    fun `the hybrid ML-DSA half uses the domain as context and is not a pure ML-DSA-65 signature`() {
+        val secpKey = secp.generateKeyPair()
+        val mlKey = ml.generateKeyPair()
+        val (_, signature) = HybridSecp256k1MlDsa65.sign(digest, secpKey, mlKey)
+        val mlHalf = signature.copyOfRange(signature.size - MlDsa65CryptoSystem.SIGNATURE_BYTES, signature.size)
+        val domain = HybridSecp256k1MlDsa65.domainDigest(digest)
+        val context = HybridSecp256k1MlDsa65.DOMAIN.toByteArray(Charsets.US_ASCII)
+
+        assertThat(MlDsa65CryptoSystem.verifyMlDsa65WithContext(domain, mlKey.pubKey.data, mlHalf, context)).isTrue()
+        // Replayed as a pure ML-DSA-65 signature over d' (empty context): rejected.
+        assertThat(MlDsa65CryptoSystem.verifyMlDsa65Signature(domain, mlKey.pubKey.data, mlHalf)).isFalse()
+        // The pure ML-DSA-65 crypto system rejects it too.
+        assertThat(ml.verifyDigest(domain, Signature(mlKey.pubKey.data, mlHalf))).isFalse()
+    }
+
     private fun flip(bytes: ByteArray, index: Int): ByteArray {
         val copy = bytes.copyOf()
         copy[index] = (copy[index].toInt() xor 0x01).toByte()

@@ -13,6 +13,7 @@ import org.bouncycastle.asn1.ASN1InputStream
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.jcajce.interfaces.MLDSAPrivateKey
+import org.bouncycastle.jcajce.spec.ContextParameterSpec
 import org.bouncycastle.jcajce.spec.MLDSAParameterSpec
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.security.KeyFactory
@@ -95,16 +96,52 @@ class MlDsa65CryptoSystem : BaseCryptoSystem() {
         /** FIPS 204, Table 2. Not taken from the sandbox. */
         const val SIGNATURE_BYTES = 3309
 
-        fun verifyMlDsa65Signature(digest: ByteArray, subjectID: ByteArray, data: ByteArray): Boolean {
+        /** FIPS 204 allows a context string of at most 255 bytes. */
+        const val MAX_CONTEXT_BYTES = 255
+
+        /** Pure ML-DSA-65 over the 32-byte digest with an empty context (PQ signature spec v1, section 2). */
+        fun verifyMlDsa65Signature(digest: ByteArray, subjectID: ByteArray, data: ByteArray): Boolean =
+                verifyMlDsa65WithContext(digest, subjectID, data, ByteArray(0))
+
+        /**
+         * Pure (non-prehash) FIPS 204 ML-DSA-65 verification of [message] under [context].
+         *
+         * The context is set after `initVerify`: on some BouncyCastle releases `initVerify` resets a
+         * context set earlier, and setting it before `initVerify` throws.
+         */
+        fun verifyMlDsa65WithContext(message: ByteArray, subjectID: ByteArray, data: ByteArray, context: ByteArray): Boolean {
             if (data.size != SIGNATURE_BYTES) return false
+            require(context.size <= MAX_CONTEXT_BYTES) { "ML-DSA context must be at most $MAX_CONTEXT_BYTES bytes" }
             if (Security.getProvider(PROVIDER) == null) {
                 Security.addProvider(BouncyCastleProvider())
             }
             val signer = java.security.Signature.getInstance(ALGORITHM, PROVIDER).apply {
                 initVerify(decodePublicKey(PubKey(subjectID)))
-                update(digest)
+                if (context.isNotEmpty()) setParameter(ContextParameterSpec(context))
+                update(message)
             }
             return signer.verify(data)
+        }
+
+        /** Pure FIPS 204 ML-DSA-65 signature (hedged) of [message] under [context]. */
+        fun signMlDsa65WithContext(keyPair: KeyPair, message: ByteArray, context: ByteArray): ByteArray {
+            require(context.size <= MAX_CONTEXT_BYTES) { "ML-DSA context must be at most $MAX_CONTEXT_BYTES bytes" }
+            if (oidOf(keyPair.pubKey.data) != NISTObjectIdentifiers.id_ml_dsa_65) {
+                throw UserMistake("ML-DSA-65 signer rejected a public key that is not id-ml-dsa-65")
+            }
+            if (Security.getProvider(PROVIDER) == null) {
+                Security.addProvider(BouncyCastleProvider())
+            }
+            val signature = java.security.Signature.getInstance(ALGORITHM, PROVIDER).run {
+                initSign(decodePrivateKey(keyPair.privKey))
+                if (context.isNotEmpty()) setParameter(ContextParameterSpec(context))
+                update(message)
+                sign()
+            }
+            if (signature.size != SIGNATURE_BYTES) {
+                throw UserMistake("ML-DSA-65 signature length ${signature.size} != $SIGNATURE_BYTES")
+            }
+            return signature
         }
 
         fun decodePrivateKey(privKey: PrivKey): PrivateKey = PKCS8EncodedKeySpec(privKey.data).let {
@@ -139,21 +176,7 @@ class MlDsa65SigMaker(
         return signDigest(digestedMsg)
     }
 
-    override fun signDigest(digest: Hash): Signature {
-        if (MlDsa65CryptoSystem.oidOf(keyPair.pubKey.data) != NISTObjectIdentifiers.id_ml_dsa_65) {
-            throw UserMistake("ML-DSA-65 signer rejected a public key that is not id-ml-dsa-65")
-        }
-        val signer = java.security.Signature.getInstance(
-                MlDsa65CryptoSystem.ALGORITHM,
-                MlDsa65CryptoSystem.PROVIDER,
-        ).apply {
-            initSign(MlDsa65CryptoSystem.decodePrivateKey(keyPair.privKey))
-            update(digest)
-        }
-        val signature = signer.sign()
-        if (signature.size != MlDsa65CryptoSystem.SIGNATURE_BYTES) {
-            throw UserMistake("ML-DSA-65 signature length ${signature.size} != ${MlDsa65CryptoSystem.SIGNATURE_BYTES}")
-        }
-        return Signature(keyPair.pubKey.data, signature)
-    }
+    /** Pure ML-DSA-65 over the digest with an empty context (PQ signature spec v1, section 2). */
+    override fun signDigest(digest: Hash): Signature =
+            Signature(keyPair.pubKey.data, MlDsa65CryptoSystem.signMlDsa65WithContext(keyPair, digest, ByteArray(0)))
 }
