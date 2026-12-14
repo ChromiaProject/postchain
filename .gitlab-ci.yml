@@ -104,6 +104,31 @@ build:
       --activate-profiles ci
       verify
 
+# Post-quantum signature gate: NIST ACVP FIPS 204 known-answer tests and the Chromia PQ
+# signature spec v1 cross-implementation vectors. Runs on every pipeline, needs no database,
+# and fails if either test class is missing (failIfNoSpecifiedTests), so the gate cannot be
+# dropped silently.
+pq-kat:
+  stage: build
+  interruptible: true
+  tags:
+    - linux-large-amd64
+    - chromaway
+  cache:
+    - paths: [ .m2/repository ]
+  script:
+    - mvn $MAVEN_CLI_OPTS --projects postchain-dilithium --also-make -DskipTests install
+    - mvn $MAVEN_CLI_OPTS --projects postchain-dilithium
+      -Dtest='MlDsaNistKatTest,PqcSpecV1VectorsTest'
+      -Dsurefire.failIfNoSpecifiedTests=true
+      test
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - "postchain-dilithium/target/surefire-reports/TEST-*.xml"
+    expire_in: 1 week
+
 slow-integration-tests:
   extends: .setup
   stage: slow-integration-tests
