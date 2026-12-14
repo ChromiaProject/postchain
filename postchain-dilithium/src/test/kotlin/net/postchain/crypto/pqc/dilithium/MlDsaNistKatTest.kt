@@ -50,7 +50,7 @@ class MlDsaNistKatTest {
         for (case in cases) {
             val set = case.text("parameterSet")
             val privateKey = MLDSAPrivateKeyParameters(params(set), case.bytes("seed"))
-            assertThat(sha256(privateKey.getParametersWithFormat(MLDSAPrivateKeyParameters.EXPANDED_KEY).encoded).toHex(), "tcId ${case.text("tcId")} sk")
+            assertThat(sha256(privateKey.withPreferredFormat(MLDSAPrivateKeyParameters.EXPANDED_KEY).encoded).toHex(), "tcId ${case.text("tcId")} sk")
                     .isEqualTo(case.bytes("skSha256").toHex())
             val pkcs8 = PrivateKeyInfoFactory.createPrivateKeyInfo(privateKey).encoded
             val derived = when (set) {
