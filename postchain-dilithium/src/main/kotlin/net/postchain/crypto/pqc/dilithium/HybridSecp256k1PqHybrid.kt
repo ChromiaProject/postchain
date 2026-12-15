@@ -35,10 +35,13 @@ import java.security.spec.X509EncodedKeySpec
  * | 0x04    | hybrid-secp256k1-slhdsa-sha2-192s | 3    | 107 B      | 16,296 B  |
  * | 0x05    | hybrid-secp256k1-mldsa87          | 5    | 2,655 B    | 4,699 B   |
  * | 0x06    | hybrid-secp256k1-slhdsa-sha2-256s | 5    | 123 B      | 29,864 B  |
+ * | 0x07    | hybrid-secp256k1-slhdsa-sha2-256f | 5    | 123 B      | 49,928 B  |
  *
  * The SLH-DSA (FIPS 205) hybrids are the hash-based backup: their post-quantum half rests only on SHA-2, so they
- * stay sound if a lattice attack breaks ML-DSA. 0x04 (192s) is the recommended validator backup, 0x05 and 0x06 are
- * the category 5 options. The construction is the one [HybridSecp256k1MlDsa65] uses, with D =
+ * stay sound if a lattice attack breaks ML-DSA. The validator backups are the fast-signing "f" sets: 0x03 (192f) at
+ * category 3 and 0x07 (256f) at category 5, because a validator signs every consensus message with its node key and
+ * the "s" sets (0x04, 0x06) take over a second per signature. The "s" sets suit account keys, where their smaller
+ * signatures matter more. 0x05 is the category 5 lattice option. The construction is the one [HybridSecp256k1MlDsa65] uses, with D =
  * "chromia-pqc-v1:<algorithm id>": both halves sign d' = SHA-256(D || digest), the secp256k1 half as raw low-S
  * `r || s`, the post-quantum half as a pure FIPS 204/205 signature of d' with the context set to D. The envelope is
  * `PQ 0x01 <id byte>`, then a 16-bit length and the secp256k1 part, then a 16-bit length and the post-quantum part
@@ -195,13 +198,13 @@ sealed class HybridSecp256k1PqHybrid(
     }
 }
 
-/** `hybrid-secp256k1-slhdsa-sha2-192f`, id byte 0x03: fast signing, large signatures. */
+/** `hybrid-secp256k1-slhdsa-sha2-192f`, id byte 0x03: fast signing, large signatures; the category 3 validator backup. */
 object HybridSecp256k1SlhDsa192f : HybridSecp256k1PqHybrid(
         0x03, "hybrid-secp256k1-slhdsa-sha2-192f", 3, "SLH-DSA", SLHDSAParameterSpec.slh_dsa_sha2_192f,
         NISTObjectIdentifiers.id_slh_dsa_sha2_192f, "3040300b0609608648016503040317033100", 48, 35664,
 )
 
-/** `hybrid-secp256k1-slhdsa-sha2-192s`, id byte 0x04: the recommended validator backup. */
+/** `hybrid-secp256k1-slhdsa-sha2-192s`, id byte 0x04: small signatures, slow signing; for account keys. */
 object HybridSecp256k1SlhDsa192s : HybridSecp256k1PqHybrid(
         0x04, "hybrid-secp256k1-slhdsa-sha2-192s", 3, "SLH-DSA", SLHDSAParameterSpec.slh_dsa_sha2_192s,
         NISTObjectIdentifiers.id_slh_dsa_sha2_192s, "3040300b0609608648016503040316033100", 48, 16224,
@@ -213,8 +216,14 @@ object HybridSecp256k1MlDsa87 : HybridSecp256k1PqHybrid(
         NISTObjectIdentifiers.id_ml_dsa_87, "30820a32300b060960864801650304031303820a2100", 2592, 4627,
 )
 
-/** `hybrid-secp256k1-slhdsa-sha2-256s`, id byte 0x06: NIST category 5 hash-based hybrid. */
+/** `hybrid-secp256k1-slhdsa-sha2-256s`, id byte 0x06: NIST category 5 hash-based hybrid, slow signing; for account keys. */
 object HybridSecp256k1SlhDsa256s : HybridSecp256k1PqHybrid(
         0x06, "hybrid-secp256k1-slhdsa-sha2-256s", 5, "SLH-DSA", SLHDSAParameterSpec.slh_dsa_sha2_256s,
         NISTObjectIdentifiers.id_slh_dsa_sha2_256s, "3050300b0609608648016503040318034100", 64, 29792,
+)
+
+/** `hybrid-secp256k1-slhdsa-sha2-256f`, id byte 0x07: NIST category 5 hash-based hybrid, fast signing; the category 5 validator backup. */
+object HybridSecp256k1SlhDsa256f : HybridSecp256k1PqHybrid(
+        0x07, "hybrid-secp256k1-slhdsa-sha2-256f", 5, "SLH-DSA", SLHDSAParameterSpec.slh_dsa_sha2_256f,
+        NISTObjectIdentifiers.id_slh_dsa_sha2_256f, "3050300b0609608648016503040319034100", 64, 49856,
 )

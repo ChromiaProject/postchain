@@ -28,6 +28,7 @@ class HybridSecp256k1SlhDsa192fTest : HybridSecp256k1PqHybridTest(HybridSecp256k
 class HybridSecp256k1SlhDsa192sTest : HybridSecp256k1PqHybridTest(HybridSecp256k1SlhDsa192s, 0x04, 107, 16296)
 class HybridSecp256k1MlDsa87Test : HybridSecp256k1PqHybridTest(HybridSecp256k1MlDsa87, 0x05, 2655, 4699)
 class HybridSecp256k1SlhDsa256sTest : HybridSecp256k1PqHybridTest(HybridSecp256k1SlhDsa256s, 0x06, 123, 29864)
+class HybridSecp256k1SlhDsa256fTest : HybridSecp256k1PqHybridTest(HybridSecp256k1SlhDsa256f, 0x07, 123, 49928)
 
 /**
  * The same checks for every [HybridSecp256k1PqHybrid]: round trip and sizes, then tampering, parameter-set
@@ -51,7 +52,7 @@ abstract class HybridSecp256k1PqHybridTest(
     private val pqHalf = signature.copyOfRange(signature.size - hybrid.PQ_SIGNATURE_BYTES, signature.size)
     private val secpHalf = signature.copyOfRange(6, 70)
     private val domain = hybrid.domainDigest(digest)
-    private val all = listOf(HybridSecp256k1SlhDsa192f, HybridSecp256k1SlhDsa192s, HybridSecp256k1MlDsa87, HybridSecp256k1SlhDsa256s)
+    private val all = listOf(HybridSecp256k1SlhDsa192f, HybridSecp256k1SlhDsa192s, HybridSecp256k1MlDsa87, HybridSecp256k1SlhDsa256s, HybridSecp256k1SlhDsa256f)
 
     @Test
     fun `a signature verifies with the registered sizes and header, and not for another digest`() {
@@ -87,7 +88,7 @@ abstract class HybridSecp256k1PqHybridTest(
 
     @Test
     fun `the algorithm id byte cannot be swapped, and no hybrid accepts another hybrid's signature`() {
-        for (other in listOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0xFF).filter { it != idByte }) {
+        for (other in listOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xFF).filter { it != idByte }) {
             val relabelledKey = pubkey.copyOf().also { it[3] = other.toByte() }
             val relabelledSig = signature.copyOf().also { it[3] = other.toByte() }
             assertThat(hybrid.verify(digest, relabelledKey, relabelledSig), "id $other").isFalse()
@@ -168,6 +169,7 @@ abstract class HybridSecp256k1PqHybridTest(
             HybridSecp256k1SlhDsa192f -> "SLH-DSA" to SLHDSAParameterSpec.slh_dsa_shake_192f
             HybridSecp256k1SlhDsa192s -> "SLH-DSA" to SLHDSAParameterSpec.slh_dsa_shake_192s
             HybridSecp256k1SlhDsa256s -> "SLH-DSA" to SLHDSAParameterSpec.slh_dsa_shake_256s
+            HybridSecp256k1SlhDsa256f -> "SLH-DSA" to SLHDSAParameterSpec.slh_dsa_shake_256f
             HybridSecp256k1MlDsa87 -> "SLH-DSA" to SLHDSAParameterSpec.slh_dsa_shake_256s
         }
         val generated = KeyPairGenerator.getInstance(jca, "BC").apply { initialize(spec) }.generateKeyPair()
