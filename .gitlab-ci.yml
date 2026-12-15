@@ -119,7 +119,7 @@ pq-kat:
   script:
     - mvn $MAVEN_CLI_OPTS --projects postchain-dilithium --also-make -DskipTests install
     - mvn $MAVEN_CLI_OPTS --projects postchain-dilithium
-      -Dtest='MlDsaNistKatTest,PqcSpecV1VectorsTest'
+      -Dtest='MlDsaNistKatTest,MlDsa87NistKatTest,SlhDsaNistKatTest,PqcSpecV1VectorsTest,HybridSecp256k1*Test'
       -Dsurefire.failIfNoSpecifiedTests=true
       test
   artifacts:

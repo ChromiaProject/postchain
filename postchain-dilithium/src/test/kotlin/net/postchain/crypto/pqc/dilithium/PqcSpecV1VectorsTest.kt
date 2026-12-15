@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test
 
 /**
  * Cross-implementation vectors for the Chromia PQ signature spec v1, signed by the Postchain and
- * Rell sandboxes and the TypeScript SDK. Every valid vector must verify here, under its own
+ * Rell sandboxes and the TypeScript SDK, including the secp256k1 hybrids 0x03 to 0x06 (SLH-DSA-SHA2-192f, 192s,
+ * ML-DSA-87, SLH-DSA-SHA2-256s). Every valid vector must verify here, under its own
  * algorithm only, and fail when one digest bit flips.
  *
  * The one vector marked `expectValid = false` is the hybrid signature this module produced before
@@ -27,6 +28,10 @@ class PqcSpecV1VectorsTest {
             "ml-dsa-65" -> MlDsa65CryptoSystem().validatePubKey(pubkey) &&
                     MlDsa65CryptoSystem.verifyMlDsa65Signature(digest, pubkey, signature)
             "hybrid-secp256k1-mldsa65" -> HybridSecp256k1MlDsa65.verify(digest, pubkey, signature)
+            "hybrid-secp256k1-slhdsa-sha2-192f" -> HybridSecp256k1SlhDsa192f.verify(digest, pubkey, signature)
+            "hybrid-secp256k1-slhdsa-sha2-192s" -> HybridSecp256k1SlhDsa192s.verify(digest, pubkey, signature)
+            "hybrid-secp256k1-mldsa87" -> HybridSecp256k1MlDsa87.verify(digest, pubkey, signature)
+            "hybrid-secp256k1-slhdsa-sha2-256s" -> HybridSecp256k1SlhDsa256s.verify(digest, pubkey, signature)
             else -> throw IllegalArgumentException("Unknown algorithm $algorithm")
         }
     } catch (_: Exception) {
@@ -35,7 +40,7 @@ class PqcSpecV1VectorsTest {
 
     @Test
     fun `every spec v1 vector verifies and the pre-spec hybrid vector is rejected`() {
-        assertThat(vectors.size).isEqualTo(13)
+        assertThat(vectors.size).isEqualTo(22)
         for (v in vectors) {
             assertThat(verify(v.text("algorithm"), v.bytes("digest"), v.bytes("publicKey"), v.bytes("signature")), v.text("id"))
                     .isEqualTo(v.get("expectValid").asBoolean())
